@@ -1,4 +1,3 @@
-// src/pages/Actividad/Actividad.jsx
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { db } from "../../firebase";
@@ -29,7 +28,7 @@ const MUSEO_COLORS = {
   inner: ["#C62828","#2E7D32","#1976D2","#8E24AA","#00ACC1","#EF6C00","#43A047"],
 };
 
-// ---------- Popup genérico con tonos ----------
+
 function Popup({ open, title, children, actions, onClose, tone = "neutral" }) {
   if (!open) return null;
 
@@ -134,6 +133,22 @@ function norm(s = "") {
     .trim()
     .replace(/\s+/g, " ")
     .toLowerCase();
+}
+// Junta todas las respuestas válidas de una consigna:
+// el array `respuestasCorrectas` (admin nuevo) + `respuestaCorrecta` (compatibilidad).
+// También separa por "|" o saltos de línea por si quedó guardado como un solo texto.
+function getRespuestasValidas(c) {
+  if (!c) return [];
+  const raw = [
+    ...(Array.isArray(c.respuestasCorrectas) ? c.respuestasCorrectas : []),
+    ...(Array.isArray(c.respuestaCorrecta) ? c.respuestaCorrecta : [c.respuestaCorrecta]),
+  ];
+  const out = raw
+    .filter((v) => v !== undefined && v !== null)
+    .flatMap((v) => String(v).split(/\r?\n|\|/))
+    .map(norm)
+    .filter(Boolean);
+  return Array.from(new Set(out));
 }
 const normPos = (s = "") =>
   String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
@@ -297,7 +312,7 @@ export default function Actividad() {
       else navigate("/findejuego", { replace: true });
     }
   }, [consigna?.id, consigna?.visible, nextVisibleId, navigate]);
-  // ==========================================
+ 
 
   const seguir = () => {
     if (nextVisibleId) navigate(`/actividad/${nextVisibleId}`);
@@ -313,11 +328,11 @@ export default function Actividad() {
       return;
     }
 
-    const sol = norm(consigna?.respuestaCorrecta || "");
+    const soluciones = getRespuestasValidas(consigna);
     const skipAnswer =
       consigna?.requiereRespuesta === false ||
       ["confirmar", "whatsapp", "paso", "info"].includes(consigna?.tipo || "") ||
-      !consigna?.respuestaCorrecta;
+      soluciones.length === 0;
 
     if (skipAnswer) {
       seguir();
@@ -325,7 +340,7 @@ export default function Actividad() {
     }
 
     const r = norm(respuesta);
-    if (r === sol) {
+    if (soluciones.includes(r)) {
       setOk(true);
       try { if (correctRef.current) { correctRef.current.currentTime = 0; correctRef.current.play(); } } catch {}
       showToast({ title: "¡Correcto!", msg: "Continúen así.", tone: "success" });
@@ -352,7 +367,7 @@ export default function Actividad() {
   const skipAnswer =
     consigna?.requiereRespuesta === false ||
     ["confirmar", "whatsapp", "paso", "info"].includes(tipo) ||
-    !consigna?.respuestaCorrecta;
+    getRespuestasValidas(consigna).length === 0;
 
   const imageSrc =
     consigna.imageURL ||
